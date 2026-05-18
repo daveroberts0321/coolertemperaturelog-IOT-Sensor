@@ -12,7 +12,7 @@
 namespace {
 
 constexpr bool TESTING = true;
-constexpr char TEST_API_URL[] = "https://testingapi.coolertemperaturelog.com";
+constexpr char TEST_API_URL[] = "https://coolertemperaturelog.com/api/testingapi";
 constexpr uint32_t TEST_SAMPLE_INTERVAL_SECONDS = 60;
 
 constexpr uint8_t BOOT_BUTTON_PIN = 0;
@@ -539,7 +539,7 @@ void setup() {
 
   if (TESTING) {
     runtimeConfig.sampleIntervalSeconds = TEST_SAMPLE_INTERVAL_SECONDS;
-    Serial.println(F("TESTING mode: posting to testingapi.coolertemperaturelog.com every 60s."));
+    Serial.println(F("TESTING mode: posting to coolertemperaturelog.com/api/testingapi every 60s."));
   }
 
   if (digitalRead(BOOT_BUTTON_PIN) == LOW) {

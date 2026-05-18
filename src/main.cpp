@@ -11,6 +11,10 @@
 
 namespace {
 
+constexpr bool TESTING = true;
+constexpr char TEST_API_URL[] = "https://testingapi.coolertemperaturelog.com";
+constexpr uint32_t TEST_SAMPLE_INTERVAL_SECONDS = 60;
+
 constexpr uint8_t BOOT_BUTTON_PIN = 0;
 constexpr uint8_t ONE_WIRE_PIN = 4;
 constexpr uint32_t RESET_HOLD_MS = 10000;
@@ -146,6 +150,10 @@ void loadConfig() {
 
   if (config.deviceId.isEmpty()) {
     config.deviceId = "cooler-" + chipSuffix();
+  }
+
+  if (TESTING) {
+    config.apiUrl = TEST_API_URL;
   }
 
   config.configured =
@@ -424,7 +432,11 @@ bool postTelemetry(bool hasTemperature, float temperatureC) {
   HTTPClient http;
   WiFiClient plainClient;
   WiFiClientSecure secureClient;
-  secureClient.setCACert(BACKEND_ROOT_CA);
+  if (TESTING) {
+    secureClient.setInsecure();
+  } else {
+    secureClient.setCACert(BACKEND_ROOT_CA);
+  }
 
   bool httpStarted = false;
   if (config.apiUrl.startsWith("https://")) {
@@ -442,22 +454,26 @@ bool postTelemetry(bool hasTemperature, float temperatureC) {
   http.addHeader("X-API-Key", config.apiKey);
 
   String payload;
-  payload.reserve(240);
-  payload += F("{\"deviceId\":\"");
-  payload += jsonEscape(config.deviceId);
-  payload += F("\",\"temperatureC\":");
-  if (hasTemperature) {
-    payload += String(temperatureC, 2);
+  if (TESTING) {
+    payload = "{\"deviceId\":\"" + jsonEscape(config.deviceId) + "\"}";
   } else {
-    payload += F("null");
+    payload.reserve(240);
+    payload += F("{\"deviceId\":\"");
+    payload += jsonEscape(config.deviceId);
+    payload += F("\",\"temperatureC\":");
+    if (hasTemperature) {
+      payload += String(temperatureC, 2);
+    } else {
+      payload += F("null");
+    }
+    payload += F(",\"sensorReadEnabled\":");
+    payload += runtimeConfig.sensorReadEnabled ? F("true") : F("false");
+    payload += F(",\"rssi\":");
+    payload += String(WiFi.RSSI());
+    payload += F(",\"uptimeSeconds\":");
+    payload += String(millis() / 1000UL);
+    payload += F("}");
   }
-  payload += F(",\"sensorReadEnabled\":");
-  payload += runtimeConfig.sensorReadEnabled ? F("true") : F("false");
-  payload += F(",\"rssi\":");
-  payload += String(WiFi.RSSI());
-  payload += F(",\"uptimeSeconds\":");
-  payload += String(millis() / 1000UL);
-  payload += F("}");
 
   const int statusCode = http.POST(payload);
   const bool ok = statusCode >= 200 && statusCode < 300;
@@ -520,6 +536,11 @@ void setup() {
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
   sensors.begin();
   loadConfig();
+
+  if (TESTING) {
+    runtimeConfig.sampleIntervalSeconds = TEST_SAMPLE_INTERVAL_SECONDS;
+    Serial.println(F("TESTING mode: posting to testingapi.coolertemperaturelog.com every 60s."));
+  }
 
   if (digitalRead(BOOT_BUTTON_PIN) == LOW) {
     Serial.println(F("BOOT pressed at startup. Keep holding for 10 seconds to factory reset."));
